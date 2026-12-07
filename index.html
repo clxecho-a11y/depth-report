@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>深度觀看日報</title>
+<meta name="claude:search" content="每日 YouTube 深度觀看日報的圖表網頁。前後切換日期，用計分板、箭頭圖、長條圖、變化色塊和走勢線圖看各頻道的深度率、正片與 Shorts、新觀眾，最後是問題、結論、建議。白底藍色的簡潔數據圖版。">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  簡單、一目了然：圖表先說話，文字收起來
+   IDEA   一張科學圖版：白紙、深墨、一個藍色主色
+   PICTURE 計分板小卡（數字＋小走勢），下面一格一格的圖
+   COLOUR 白底、墨色 #10131a、普魯士藍 #0b4f8a；好綠、不好紅、重點關注橙
+   TYPE   數字 Inter Tight；中文 Noto Sans TC */
+:root{color-scheme:light;--bg:#f4f6f9;--card:#fff;--ink:#10131a;--mut:#5b6472;--dim:#8a93a1;--line:#e3e7ee;--blue:#0b4f8a;--blue2:#9fc0de;--g:#1a8f4a;--r:#c1121f;--o:#d97706;
+--gb:#e3f4ea;--rb:#fbe4e6;--ob:#fdf0dc;--num:"Inter Tight","Noto Sans TC",sans-serif;--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(3vw,14px);padding-right:max(3vw,14px)}
+.mut{color:var(--mut)}
+.s-g{color:var(--g)}.s-r{color:var(--r)}.s-o{color:var(--o);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-top:18px;padding-bottom:16px}
+h1{font:600 clamp(24px,2.6vw,32px)/1.2 var(--sans);margin:0}
+.sub{font-size:13px;color:var(--mut);margin-top:4px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--blue);font-size:20px;cursor:pointer}
+.step button:hover:not(:disabled){background:#eef4fa}
+.step button:disabled{opacity:.3;cursor:default}
+.step select{appearance:none;-webkit-appearance:none;font:600 17px var(--sans);color:var(--blue);background:#eef4fa;border:0;border-radius:999px;padding:10px 20px;cursor:pointer;text-align:center}
+.sum{display:flex;gap:12px;align-items:flex-start;background:#eef4fa;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:16px;line-height:1.7}
+.sum b{flex:none;color:var(--blue)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mut);padding-bottom:14px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <div>
+        <h1 id="title">深度觀看日報</h1>
+        <div class="sub">所有時間均為美東時間（ET）・資料來源 YouTube Studio・<span id="win"></span></div>
+      </div>
+      <div class="step">
+        <button id="prev" aria-label="前一天">‹</button>
+        <select id="date-sel" aria-label="選擇日期"></select>
+        <button id="next" aria-label="後一天">›</button>
+      </div>
+    </div>
+    <div class="sum"><b>一句話</b><span id="summary">讀取中…</span></div>
+    <div class="legend"><span><i style="background:var(--g)"></i>綠＝變好</span><span><i style="background:var(--r)"></i>紅＝變差</span><span><i style="background:var(--o)"></i>橙＝重點關注（降很多）</span><span><i style="background:#c9d1dc"></i>灰＝差不多</span></div>
+  </div>
+</header>
+
+<style>
+main{padding-top:20px;padding-bottom:40px}
+.h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:28px 0 12px}
+.h2 h2{font:600 20px var(--sans);margin:0}
+.h2 span{font-size:13px;color:var(--mut)}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px 6px;border-top:4px solid var(--k,#c9d1dc)}
+.tile .n{font-size:14px;font-weight:600}
+.tile .big{font:600 30px/1.15 var(--num);margin-top:2px}
+.tile .big.low{color:var(--r)}
+.tile .chg{font:600 14px var(--num);color:var(--k,var(--mut))}
+.tile .chart{height:46px;margin-top:4px}
+.k-g{--k:var(--g)}.k-r{--k:var(--r)}.k-o{--k:var(--o)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px 12px}
+.box.wide{grid-column:1/-1}
+.box h3{font:600 16px var(--sans);margin:0}
+.box .q{font-size:13px;color:var(--mut);margin:2px 0 10px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;overflow:visible}
+.chart text{fill:var(--mut);font:12px var(--sans)}
+.chart text.v{fill:var(--ink);font:600 12px var(--num)}
+.chart text.nm{fill:var(--ink);font-size:13px}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);box-shadow:0 6px 18px rgba(16,19,26,.12);padding:6px 10px;border-radius:8px;font-size:13px;line-height:1.6;white-space:nowrap;opacity:0;z-index:3}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.chip{border:1px solid var(--line);background:#fff;color:var(--mut);font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--c,#c9d1dc)}
+.chip[aria-pressed="true"]{color:var(--ink);border-color:var(--c,var(--blue));background:#f7fafd;font-weight:600}
+.chip[aria-pressed="false"] i{opacity:.25}
+.seg{display:inline-flex;flex-wrap:wrap;background:#eef1f5;border-radius:10px;padding:3px;margin-bottom:10px}
+.seg button{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;padding:7px 12px;border-radius:8px;cursor:pointer;min-height:36px}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--blue);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+</style>
+<main class="wrap">
+  <div class="h2" style="margin-top:4px"><h2>今天的三個重點</h2><span>來自 Grok 日報；左邊色條＝最需要注意的程度；點「看詳細」展開原文</span></div>
+  <div class="hl" id="hl"></div>
+
+  <div class="h2"><h2>近 7 天深度率</h2><span>大數字＝近 7 天深度率；箭頭＝比前 7 天多幾個百分點；小線＝最近每天的走勢</span></div>
+  <div class="score" id="score"></div>
+
+  <div class="h2"><h2>一張圖看懂</h2></div>
+  <div class="grid">
+    <div class="box">
+      <h3>深度率：前 7 天 → 近 7 天</h3>
+      <p class="q">○ 是前 7 天，箭頭尖是近 7 天。紅虛線＝50%</p>
+      <div class="chart" id="c-arrow"></div>
+    </div>
+    <div class="box">
+      <h3>正片 vs Shorts 深度率</h3>
+      <p class="q">近 7 天。<b style="color:#0b4f8a">■ 正片</b>　<b style="color:#9fc0de">■ Shorts</b>　紅色 Shorts＝低於 50%（紅虛線）</p>
+      <div class="chart" id="c-ms"></div>
+    </div>
+    <div class="box wide">
+      <h3>哪裡變好、哪裡變差</h3>
+      <p class="q">每格是「近 7 天 − 前 7 天」。綠＝好，紅＝差，橙＝重點關注</p>
+      <div class="chart" id="c-heat"></div>
+    </div>
+    <div class="box">
+      <h3>新觀眾佔比：前 7 天 → 近 7 天</h3>
+      <p class="q">佔比＝新觀眾觀看 ÷（新＋回訪）</p>
+      <div class="chart" id="c-new"></div>
+    </div>
+    <div class="box">
+      <h3><span id="day-l">昨天</span>的觀看：有多少是深度觀看</h3>
+      <p class="q">深藍＝深度觀看，淺藍＝其餘觀看；右邊是單日深度率</p>
+      <div class="chart" id="c-day"></div>
+    </div>
+    <div class="box wide">
+      <h3>每天走勢</h3>
+      <p class="q">每一點是那天日報的數字。點頻道名稱可以開關；點圖上任一天跳到那天</p>
+      <div class="seg" id="tr-seg"></div>
+      <div class="chips" id="tr-ch"></div>
+      <div class="chart" id="c-trend"></div>
+    </div>
+  </div>
+</main>
+
+<style>
+.hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;border-left:5px solid var(--k,#c9d1dc)}
+.card .t{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.tag{font-size:12px;font-weight:600;padding:1px 9px;border-radius:999px;color:#fff;background:var(--k,#8a93a1)}
+.card .s{font-size:14px;line-height:1.7}
+details{margin-top:6px}
+summary{cursor:pointer;color:var(--blue);font-size:13px;list-style:none;padding:4px 0}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"＋ "}details[open] summary::before{content:"－ "}
+details .s{margin-top:4px;color:var(--mut)}
+.oth{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
+.ins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;border-top:4px solid var(--k)}
+.col h3{font:600 16px var(--sans);margin:0 0 4px;color:var(--k)}
+.col.p{--k:var(--r)}.col.c{--k:var(--blue)}.col.a{--k:var(--g)}
+.ii{padding:10px 0;border-top:1px solid var(--line)}
+.ii:first-of-type{border-top:0}
+.ii b{display:block;font-size:15px}
+.ii p{margin:2px 0 0;font-size:14px;color:var(--mut);line-height:1.7}
+.empty{color:var(--dim);padding:14px 0}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-weight:400;color:var(--mut);font-size:12px;white-space:normal;vertical-align:bottom;min-width:64px;background:#f7f9fb}
+th:first-child,td:first-child{text-align:left;font-weight:600}
+td{font-family:var(--num)}td:first-child{font-family:var(--sans)}
+td.c-g{background:var(--gb);color:var(--g)}td.c-r{background:var(--rb);color:var(--r)}td.c-o{background:var(--ob);color:var(--o);font-weight:600}
+td.note{text-align:left;white-space:normal;min-width:260px;font-family:var(--sans);color:var(--mut);font-size:13px;line-height:1.6}
+.more>summary{font-size:15px;font-weight:600;padding:10px 0}
+.nb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:13px;line-height:1.8;color:var(--mut);margin-top:10px}
+.foot{text-align:center;font-size:13px;color:var(--dim);padding:28px 0 44px}
+@media(max-width:820px){.hl,.ins{grid-template-columns:1fr}}
+</style>
+<section class="wrap">
+  <div class="h2"><h2>問題・結論・建議</h2><span>建議是做法提案，不保證結果</span></div>
+  <div class="ins" id="ins"></div>
+
+  <div class="h2"><h2>其他頻道</h2><span>不在上面圖表裡的頻道</span></div>
+  <div class="oth" id="oth"></div>
+
+  <div class="h2"><h2>完整表格與口徑</h2></div>
+  <details class="more"><summary>深度率明細表</summary><div class="scroll"><table id="t-main"></table></div></details>
+  <details class="more"><summary>新觀眾明細表</summary><div class="scroll"><table id="t-new"></table></div><div class="nb" id="new-warn" hidden></div></details>
+  <details class="more"><summary>口徑說明（網頁時間是美東時間；每日數據換日依 YouTube Studio 為太平洋時間）</summary><div id="meth"></div></details>
+  <div class="foot">所有時間均為美東時間（ET）・每天自動更新<br><span id="updated"></span></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script>
+{
+const S = {data: null, date: null, tm: 'rate7', on: null};
+const $ = (s) => document.querySelector(s);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const int = d3.format(',');
+const F = {
+  int: (v) => v == null ? '—' : int(v),
+  pct: (v) => v == null ? '—' : v.toFixed(1) + '%',
+  pp: (v) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(1),
+  chg: (v) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v)) + '%',
+  short: (v) => v == null ? '' : Math.abs(v) >= 10000 ? (v / 10000).toFixed(1).replace(/\.0$/, '') + '萬' : int(Math.round(v)),
+};
+const COL = {g: '#1a8f4a', r: '#c1121f', o: '#d97706', n: '#9aa5b4'}, BG = {g: '#e3f4ea', r: '#fbe4e6', o: '#fdf0dc', n: '#f1f3f6'};
+const BLUE = '#0b4f8a', BLUE2 = '#9fc0de';
+const PAL = ['#0b4f8a', '#d97706', '#1a8f4a', '#7b3fa0', '#c1121f', '#0e8a8a', '#8a6d3b', '#4b5563', '#e05d9c', '#5b8def', '#a3a300', '#6b4f2a'];
+const md = (d) => d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) : '';
+const reps = () => S.data ? S.data.reports : [];
+const rep = () => reps().find((r) => r.date === S.date) || reps()[reps().length - 1];
+const ruleColor = (k, v) => {
+  if (v == null) return null;
+  if (/_chg$/.test(k) && k !== 'new_chg') return v <= -3 ? 'o' : v <= -1 ? 'r' : v >= 1 ? 'g' : null;
+  if (k === 'new_chg') return v >= 20 ? 'g' : v <= -20 ? 'r' : null;
+  if (['rate7', 'rate_day', 'rate_prev', 'shorts7'].includes(k)) return v < 50 ? 'r' : null;
+  return null;
+};
+const cc = (row, k) => (row.bg && row.bg[k]) || (row.bg ? null : ruleColor(k, row[k]));
+const chColor = (() => { const m = {}; let i = 0; return (c) => m[c] || (m[c] = PAL[i++ % PAL.length]); })();
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function segs(list, name) {
+  const f = document.createDocumentFragment();
+  (list || []).forEach((s, i) => {
+    let t = s.t;
+    if (i === 0 && name) t = t.replace(new RegExp('^' + esc(name) + '\\s*[：:]?\\s*'), '');
+    if (t) f.append(el('span', s.c ? 's-' + s.c : '', t));
+  });
+  return f;
+}
+const firstSentence = (list, name) => {
+  let t = (list || []).map((s) => s.t).join('').replace(new RegExp('^' + esc(name || '') + '\\s*[：:]?\\s*'), '');
+  const m = t.match(/^[^。；;]*/); return (m ? m[0] : t).trim() + '。';
+};
+const W0 = (box) => Math.max(280, box.clientWidth || 500);
+function tipOn(box) { return d3.select(box).append('div').attr('class', 'tip'); }
+function showTip(tip, box, ev, lines) {
+  const [px, py] = d3.pointer(ev, box);
+  tip.html('').style('opacity', 1);
+  lines.forEach((l, i) => tip.append('div').style('font-weight', i ? 400 : 600).text(l));
+  const tw = tip.node().offsetWidth, W = box.clientWidth;
+  tip.style('left', Math.max(0, Math.min(px + 14, W - tw)) + 'px').style('top', (py + 14) + 'px');
+}
+
+function header() {
+  const all = reps(), r = rep(), i = all.indexOf(r);
+  const sel = $('#date-sel');
+  sel.replaceChildren(...all.slice().reverse().map((x) => new Option(md(x.date) + '（' + x.weekday + '）', x.date)));
+  sel.value = r.date;
+  $('#prev').disabled = i <= 0; $('#next').disabled = i >= all.length - 1;
+  $('#title').textContent = '深度觀看日報・' + md(r.date) + '（' + r.weekday + '）';
+  $('#win').textContent = r.window ? '近 7 天 ' + r.window.recent + ' 對比前 7 天 ' + r.window.prev : '';
+  $('#day-l').textContent = md(r.date);
+  const s = (S.data.insights || []).find((x) => x.date === r.date && x.kind === '摘要');
+  const up = r.main.filter((m) => m.rate_chg >= 1).length, dn = r.main.filter((m) => m.rate_chg <= -1).length;
+  $('#summary').textContent = s ? s.text : r.main.length + ' 個主要頻道裡，近 7 天深度率明顯上升 ' + up + ' 個、明顯下降 ' + dn + ' 個。';
+}
+
+function score() {
+  const r = rep(), all = reps(), box = $('#score'); box.replaceChildren();
+  const idx = all.indexOf(r), win = all.slice(Math.max(0, idx - 13), idx + 1);
+  r.main.forEach((m) => {
+    const k = cc(m, 'rate_chg');
+    const t = el('div', 'tile' + (k ? ' k-' + k : ''));
+    t.append(el('div', 'n', m.channel), el('div', 'big' + (m.rate7 < 50 ? ' low' : ''), F.pct(m.rate7)));
+    t.append(el('div', 'chg', (m.rate_chg > 0 ? '▲ ' : m.rate_chg < 0 ? '▼ ' : '● ') + F.pp(m.rate_chg).replace(/^[+−±]/, '') + ' 個百分點'));
+    const ch = el('div', 'chart'); t.append(ch); box.append(t);
+    const pts = win.map((x) => { const y = x.main.find((z) => z.channel === m.channel); return y ? {d: x.date, v: y.rate7} : null; }).filter(Boolean);
+    requestAnimationFrame(() => {
+      const W = ch.clientWidth || 140, H = 46;
+      if (pts.length < 2) return;
+      const x = d3.scalePoint().domain(pts.map((p) => p.d)).range([2, W - 4]);
+      const e = d3.extent(pts, (p) => p.v); const y = d3.scaleLinear().domain([e[0] - .5, e[1] + .5]).range([H - 4, 4]);
+      const svg = d3.select(ch).append('svg').attr('width', W).attr('height', H).attr('aria-hidden', 'true');
+      svg.append('path').attr('d', d3.area().x((p) => x(p.d)).y0(H).y1((p) => y(p.v))(pts)).style('fill', COL[k] || BLUE).style('opacity', .1);
+      svg.append('path').attr('d', d3.line().x((p) => x(p.d)).y((p) => y(p.v))(pts)).style('fill', 'none').style('stroke', COL[k] || BLUE).style('stroke-width', 2);
+      const l = pts[pts.length - 1]; svg.append('circle').attr('cx', x(l.d)).attr('cy', y(l.v)).attr('r', 3).style('fill', COL[k] || BLUE);
+    });
+  });
+}
+
+function arrows(box, rows, o) {
+  box.replaceChildren();
+  if (!rows.length) { box.append(el('div', 'empty', '沒有數字')); return; }
+  const W = W0(box), narrow = W < 460, rh = 34, H = rows.length * rh + 24, L = narrow ? 70 : 88, R = o.right ? 54 : 10;
+  const vals = rows.flatMap((r) => [r.a, r.b]); let lo = d3.min(vals), hi = d3.max(vals); const pad = (hi - lo) * .12 || 1;
+  lo -= pad; hi += pad; if (o.ref != null) lo = Math.min(lo, o.ref - 1);
+  const x = d3.scaleLinear().domain([lo, hi]).nice().range([L, W - R - 46]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', o.aria);
+  const defs = svg.append('defs');
+  Object.keys(COL).forEach((k) => defs.append('marker').attr('id', 'ah' + o.id + k).attr('viewBox', '0 0 10 10').attr('refX', 8).attr('refY', 5).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto-start-reverse').append('path').attr('d', 'M0 0L10 5L0 10z').style('fill', COL[k]));
+  x.ticks(narrow ? 4 : 5).forEach((t) => {
+    svg.append('line').attr('x1', x(t)).attr('x2', x(t)).attr('y1', 0).attr('y2', H - 20).style('stroke', '#eef1f5');
+    svg.append('text').attr('x', x(t)).attr('y', H - 4).attr('text-anchor', 'middle').text(t + '%');
+  });
+  const [d0, d1] = x.domain();
+  if (o.ref != null && o.ref > d0 && o.ref < d1) svg.append('line').attr('x1', x(o.ref)).attr('x2', x(o.ref)).attr('y1', 0).attr('y2', H - 20).style('stroke', COL.r).style('stroke-dasharray', '3 4');
+  const tip = tipOn(box);
+  rows.forEach((r, i) => {
+    const y = i * rh + rh / 2, k = r.c || 'n', c = COL[k];
+    const g = svg.append('g');
+    g.append('rect').attr('y', y - rh / 2).attr('width', W).attr('height', rh).style('fill', i % 2 ? 'transparent' : '#fafbfc');
+    g.append('text').attr('class', 'nm').attr('x', L - 10).attr('y', y).attr('dy', '.35em').attr('text-anchor', 'end').text(narrow ? r.label.slice(0, 4) : r.label);
+    if (Math.abs(x(r.b) - x(r.a)) > 8) g.append('line').attr('x1', x(r.a)).attr('x2', x(r.b) + (r.b > r.a ? -3 : 3)).attr('y1', y).attr('y2', y).style('stroke', c).style('stroke-width', 3.5).attr('marker-end', `url(#ah${o.id}${k})`);
+    g.append('circle').attr('cx', x(r.a)).attr('cy', y).attr('r', 4.5).style('fill', '#fff').style('stroke', c).style('stroke-width', 2);
+    if (Math.abs(x(r.b) - x(r.a)) <= 8) g.append('circle').attr('cx', x(r.b)).attr('cy', y).attr('r', 4.5).style('fill', c);
+    const right = r.b >= r.a;
+    g.append('text').attr('class', 'v').attr('x', x(r.b) + (right ? 11 : -11)).attr('y', y).attr('dy', '.35em').attr('text-anchor', right ? 'start' : 'end').text(F.pct(r.b));
+    if (o.right) g.append('text').attr('class', 'v').attr('x', W - 2).attr('y', y).attr('dy', '.35em').attr('text-anchor', 'end').style('fill', COL[r.rc] || '#5b6472').text(r.rt);
+    g.on('pointermove', (ev) => showTip(tip, box, ev, [r.label, ...r.tip])).on('pointerleave', () => tip.style('opacity', 0));
+  });
+  if (o.right) svg.append('text').attr('x', W - 2).attr('y', -6).attr('text-anchor', 'end').style('font-size', '11px').text('新觀眾觀看');
+}
+
+function drawArrow() {
+  const r = rep();
+  arrows($('#c-arrow'), r.main.filter((m) => m.rate7 != null && m.rate_prev != null).sort((a, b) => b.rate7 - a.rate7).map((m) => ({
+    label: m.channel, a: m.rate_prev, b: m.rate7, c: cc(m, 'rate_chg'),
+    tip: ['前 7 天 ' + F.pct(m.rate_prev) + ' → 近 7 天 ' + F.pct(m.rate7), '變化 ' + F.pp(m.rate_chg) + ' 個百分點'],
+  })), {id: 'a', ref: 50, aria: '深度率前 7 天到近 7 天'});
+}
+
+function drawMS() {
+  const r = rep(), box = $('#c-ms'); box.replaceChildren();
+  const rows = r.main.filter((m) => m.main7 != null).sort((a, b) => b.main7 - a.main7);
+  const W = W0(box), narrow = W < 460, L = narrow ? 70 : 88, gh = 34, H = rows.length * gh + 24;
+  const x = d3.scaleLinear().domain([0, Math.max(80, d3.max(rows, (m) => Math.max(m.main7, m.shorts7 || 0)))]).range([L, W - 44]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '正片和 Shorts 深度率');
+  [0, 20, 40, 60, 80].forEach((t) => { svg.append('line').attr('x1', x(t)).attr('x2', x(t)).attr('y1', 0).attr('y2', H - 20).style('stroke', '#eef1f5'); svg.append('text').attr('x', x(t)).attr('y', H - 4).attr('text-anchor', 'middle').text(t + '%'); });
+  const tip = tipOn(box);
+  rows.forEach((m, i) => {
+    const y = i * gh + 4, g = svg.append('g');
+    g.append('text').attr('class', 'nm').attr('x', L - 10).attr('y', y + 13).attr('dy', '.35em').attr('text-anchor', 'end').text(narrow ? m.channel.slice(0, 4) : m.channel);
+    [[m.main7, BLUE, 0, '正片'], [m.shorts7, m.shorts7 < 50 ? COL.r : BLUE2, 13, 'Shorts']].forEach(([v, c, dy, lab]) => {
+      if (v == null) return;
+      g.append('rect').attr('x', x(0)).attr('y', y + dy).attr('width', Math.max(1, x(v) - x(0))).attr('height', 11).attr('rx', 3).style('fill', c).style('opacity', lab === 'Shorts' && v < 50 ? .75 : 1);
+      g.append('text').attr('class', 'v').attr('x', x(v) + 5).attr('y', y + dy + 6).attr('dy', '.35em').style('font-size', '11px').text(F.pct(v));
+    });
+    g.append('rect').attr('y', y - 2).attr('width', W).attr('height', gh).style('fill', 'transparent')
+      .on('pointermove', (ev) => showTip(tip, box, ev, [m.channel, '正片 ' + F.pct(m.main7) + '（' + F.pp(m.main_chg) + '）', 'Shorts ' + F.pct(m.shorts7) + '（' + F.pp(m.shorts_chg) + '）'])).on('pointerleave', () => tip.style('opacity', 0));
+  });
+  svg.append('line').attr('x1', x(50)).attr('x2', x(50)).attr('y1', 0).attr('y2', H - 20).style('stroke', COL.r).style('stroke-dasharray', '3 4');
+}
+
+function drawHeat() {
+  const r = rep(), box = $('#c-heat'); box.replaceChildren();
+  const nv = Object.fromEntries(r.newv.map((n) => [n.channel, n]));
+  const cols = [
+    {l: '深度率', get: (m) => [m.rate_chg, cc(m, 'rate_chg')], f: F.pp},
+    {l: '正片', get: (m) => [m.main_chg, cc(m, 'main_chg')], f: F.pp},
+    {l: 'Shorts', get: (m) => [m.shorts_chg, cc(m, 'shorts_chg')], f: F.pp},
+    {l: '新觀眾觀看', get: (m) => { const n = nv[m.channel]; return n ? [n.new_chg, cc(n, 'new_chg')] : [null]; }, f: F.chg},
+    {l: '新觀眾佔比', get: (m) => { const n = nv[m.channel]; return n ? [n.share_chg, cc(n, 'share_chg')] : [null]; }, f: F.pp},
+  ];
+  const W = W0(box), narrow = W < 560, L = narrow ? 70 : 100, ch = 38, top = 24;
+  const cw = (W - L) / cols.length, H = top + r.main.length * ch;
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '各項變化色塊');
+  const SH = ['深度率', '正片', 'Shorts', '新觀眾', '新觀眾%'];
+  cols.forEach((c, j) => svg.append('text').attr('x', L + j * cw + cw / 2).attr('y', 14).attr('text-anchor', 'middle').style('font-weight', 600).style('fill', '#10131a').style('font-size', narrow ? '11px' : '12px').text(narrow ? SH[j] : c.l));
+  r.main.forEach((m, i) => {
+    const y = top + i * ch;
+    svg.append('text').attr('class', 'nm').attr('x', L - 10).attr('y', y + ch / 2).attr('dy', '.35em').attr('text-anchor', 'end').text(narrow ? m.channel.slice(0, 4) : m.channel);
+    cols.forEach((c, j) => {
+      const [v, k] = c.get(m), kk = v == null ? 'n' : (k || 'n');
+      svg.append('rect').attr('x', L + j * cw + 2).attr('y', y + 2).attr('width', cw - 4).attr('height', ch - 4).attr('rx', 6).style('fill', BG[kk]);
+      svg.append('text').attr('class', 'v').attr('x', L + j * cw + cw / 2).attr('y', y + ch / 2).attr('dy', '.35em').attr('text-anchor', 'middle').style('fill', kk === 'n' ? '#5b6472' : COL[kk]).style('font-size', narrow ? '12px' : '14px').text(v == null ? '—' : c.f(v));
+    });
+  });
+}
+
+function drawNew() {
+  const r = rep();
+  arrows($('#c-new'), r.newv.filter((n) => n.share7 != null && n.share_prev != null).sort((a, b) => b.share7 - a.share7).map((n) => ({
+    label: n.channel, a: n.share_prev, b: n.share7, c: cc(n, 'share_chg'), rt: F.chg(n.new_chg), rc: cc(n, 'new_chg'),
+    tip: ['佔比 ' + F.pct(n.share_prev) + ' → ' + F.pct(n.share7), '新觀眾觀看 ' + F.int(n.new_prev) + ' → ' + F.int(n.new7) + '（' + F.chg(n.new_chg) + '）'],
+  })), {id: 'n', right: true, aria: '新觀眾佔比前 7 天到近 7 天'});
+}
+
+function drawDay() {
+  const r = rep(), box = $('#c-day'); box.replaceChildren();
+  const rows = r.main.filter((m) => m.views != null).sort((a, b) => b.views - a.views);
+  const W = W0(box), narrow = W < 460, L = narrow ? 70 : 88, R = 56, rh = 34, H = rows.length * rh + 6;
+  const x = d3.scaleLinear().domain([0, d3.max(rows, (m) => m.views)]).range([L, W - R - 40]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '單日觀看和深度觀看');
+  const tip = tipOn(box);
+  rows.forEach((m, i) => {
+    const y = i * rh + 6, g = svg.append('g');
+    g.append('text').attr('class', 'nm').attr('x', L - 10).attr('y', y + 11).attr('dy', '.35em').attr('text-anchor', 'end').text(narrow ? m.channel.slice(0, 4) : m.channel);
+    g.append('rect').attr('x', L).attr('y', y).attr('width', x(m.views) - L).attr('height', 22).attr('rx', 4).style('fill', BLUE2);
+    g.append('rect').attr('x', L).attr('y', y).attr('width', Math.max(0, x(m.deep_views || 0) - L)).attr('height', 22).attr('rx', 4).style('fill', BLUE);
+    g.append('text').attr('class', 'v').attr('x', x(m.views) + 6).attr('y', y + 11).attr('dy', '.35em').text(F.short(m.views));
+    g.append('text').attr('class', 'v').attr('x', W - 2).attr('y', y + 11).attr('dy', '.35em').attr('text-anchor', 'end').style('fill', m.rate_day < 50 ? COL.r : '#10131a').text(F.pct(m.rate_day));
+    g.append('rect').attr('y', y - 4).attr('width', W).attr('height', rh).style('fill', 'transparent')
+      .on('pointermove', (ev) => showTip(tip, box, ev, [m.channel, '觀看 ' + F.int(m.views), '深度觀看 ' + F.int(m.deep_views), '深度率 ' + F.pct(m.rate_day)])).on('pointerleave', () => tip.style('opacity', 0));
+  });
+}
+
+const TREND = {rate7: ['近 7 天深度率', 'main'], main7: ['正片', 'main'], shorts7: ['Shorts', 'main'], share7: ['新觀眾佔比', 'newv'], views: ['單日觀看', 'main']};
+function drawTrend() {
+  const all = reps(), dates = all.map((r) => r.date);
+  const chs = [...new Set(all.flatMap((r) => r.main.map((m) => m.channel)))];
+  if (!S.on) S.on = new Set(chs);
+  const seg = $('#tr-seg'); seg.replaceChildren();
+  Object.entries(TREND).forEach(([k, [l]]) => { const b = el('button', '', l); b.setAttribute('aria-pressed', k === S.tm ? 'true' : 'false'); b.onclick = () => { S.tm = k; drawTrend(); }; seg.append(b); });
+  const cb = $('#tr-ch'); cb.replaceChildren();
+  chs.forEach((c) => { const b = el('button', 'chip'); b.style.setProperty('--c', chColor(c)); b.append(el('i'), c); b.setAttribute('aria-pressed', S.on.has(c) ? 'true' : 'false'); b.onclick = () => { S.on.has(c) ? S.on.delete(c) : S.on.add(c); drawTrend(); }; cb.append(b); });
+  const [lab, src] = TREND[S.tm], isPct = S.tm !== 'views', f = isPct ? F.pct : F.short;
+  const series = chs.filter((c) => S.on.has(c)).map((c) => ({c, pts: all.map((r) => { const x = r[src].find((y) => y.channel === c); return x && x[S.tm] != null ? {d: r.date, v: x[S.tm]} : null; }).filter(Boolean)}));
+  const box = $('#c-trend'); box.replaceChildren();
+  const pts = series.flatMap((s) => s.pts);
+  if (!pts.length) { box.append(el('div', 'empty', '請至少選一個頻道')); return; }
+  const W = W0(box), H = 320, mg = {t: 10, r: 86, b: 26, l: 46};
+  const x = d3.scalePoint().domain(dates).range([mg.l, W - mg.r]);
+  const e = d3.extent(pts, (p) => p.v), pad = (e[1] - e[0]) * .08 || 1;
+  const y = d3.scaleLinear().domain([isPct ? e[0] - pad : 0, e[1] + pad]).nice().range([H - mg.b, mg.t]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', lab + '每天走勢');
+  y.ticks(5).forEach((t) => { svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(t)).attr('y2', y(t)).style('stroke', '#eef1f5'); svg.append('text').attr('x', mg.l - 6).attr('y', y(t)).attr('dy', '.35em').attr('text-anchor', 'end').text(f(t)); });
+  const step = Math.ceil(dates.length / Math.max(2, Math.floor((W - mg.l - mg.r) / 52)));
+  dates.forEach((d, i) => { if (i % step === 0 || i === dates.length - 1) svg.append('text').attr('x', x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(md(d)); });
+  if (isPct && y.domain()[0] < 50 && y.domain()[1] > 50) svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(50)).attr('y2', y(50)).style('stroke', COL.r).style('stroke-dasharray', '3 4');
+  svg.append('rect').attr('x', x(S.date) - 6).attr('y', mg.t).attr('width', 12).attr('height', H - mg.t - mg.b).attr('rx', 6).style('fill', '#eef4fa');
+  const line = d3.line().x((p) => x(p.d)).y((p) => y(p.v));
+  const labs = [];
+  series.forEach((s) => {
+    svg.append('path').attr('d', line(s.pts)).style('fill', 'none').style('stroke', chColor(s.c)).style('stroke-width', 2.2);
+    const l = s.pts[s.pts.length - 1]; if (l) { svg.append('circle').attr('cx', x(l.d)).attr('cy', y(l.v)).attr('r', 3.5).style('fill', chColor(s.c)); labs.push({c: s.c, y: y(l.v)}); }
+  });
+  labs.sort((a, b) => a.y - b.y).forEach((l, i, a) => { if (i && l.y - a[i - 1].y < 14) l.y = a[i - 1].y + 14; });
+  labs.forEach((l) => svg.append('text').attr('x', W - mg.r + 8).attr('y', l.y).attr('dy', '.35em').style('fill', chColor(l.c)).style('font-weight', 600).style('font-size', '12px').text(l.c));
+  const tip = tipOn(box), guide = svg.append('line').attr('y1', mg.t).attr('y2', H - mg.b).style('stroke', '#9aa5b4').style('opacity', 0);
+  const near = (px) => dates.reduce((a, b) => Math.abs(x(b) - px) < Math.abs(x(a) - px) ? b : a);
+  svg.append('rect').attr('x', mg.l).attr('y', mg.t).attr('width', W - mg.l - mg.r).attr('height', H - mg.t - mg.b).style('fill', 'transparent').style('cursor', 'pointer')
+    .on('pointermove', (ev) => {
+      const d = near(d3.pointer(ev)[0]); guide.attr('x1', x(d)).attr('x2', x(d)).style('opacity', .6);
+      const ls = series.map((s) => { const p = s.pts.find((q) => q.d === d); return p ? [s.c, p.v] : null; }).filter(Boolean).sort((a, b) => b[1] - a[1]);
+      showTip(tip, box, ev, [md(d) + ' 日報', ...ls.map(([c, v]) => c + '　' + f(v))]);
+    })
+    .on('pointerleave', () => { tip.style('opacity', 0); guide.style('opacity', 0); })
+    .on('click', (ev) => go(near(d3.pointer(ev)[0])));
+}
+
+function textCard(item, tags) {
+  const c = el('div', 'card' + (item.color ? ' k-' + item.color : ''));
+  const t = el('div', 't'); t.append(item.channel || '—');
+  c.append(t, el('div', 's', firstSentence(item.segs, item.channel)));
+  const d = el('details'); d.append(el('summary', '', '看詳細'));
+  const s = el('div', 's'); s.append(segs(item.segs, item.channel)); d.append(s); c.append(d);
+  return c;
+}
+function drawText() {
+  const r = rep();
+  const hl = $('#hl'); hl.replaceChildren(); r.highlights.forEach((h) => hl.append(textCard(h, true)));
+  if (!r.highlights.length) hl.append(el('div', 'empty', '這天沒有重點'));
+  const oth = $('#oth'); oth.replaceChildren(); r.others.forEach((o) => oth.append(textCard(o, true)));
+  if (!r.others.length) oth.append(el('div', 'empty', '這天沒有其他頻道的重點'));
+  const box = $('#ins'); box.replaceChildren();
+  const rows = (S.data.insights || []).filter((x) => x.date === S.date && x.kind !== '摘要');
+  if (!rows.length) { box.style.display = 'block'; box.append(el('div', 'empty', '這天還沒有整理問題・結論・建議（新的日報每天會自動產生）。')); }
+  else {
+    box.style.display = '';
+    [['問題', 'p'], ['結論', 'c'], ['建議', 'a']].forEach(([k, cls]) => {
+      const col = el('div', 'col ' + cls); col.append(el('h3', '', k));
+      rows.filter((x) => x.kind === k).sort((a, b) => a.order - b.order).forEach((x) => { const it = el('div', 'ii'); it.append(el('b', '', x.title), el('p', '', x.text)); col.append(it); });
+      box.append(col);
+    });
+  }
+}
+
+function table(t, cols, rows) {
+  t.replaceChildren();
+  const tr = el('tr'); cols.forEach((c) => tr.append(el('th', '', c.l))); const th = el('thead'); th.append(tr);
+  const tb = el('tbody');
+  rows.forEach((r) => { const row = el('tr'); cols.forEach((c) => { const td = el('td', c.note ? 'note' : '', c.f ? c.f(r[c.k]) : (r[c.k] == null ? '—' : r[c.k])); const k = c.color ? cc(r, c.k) : null; if (k) td.classList.add('c-' + k); row.append(td); }); tb.append(row); });
+  t.append(th, tb);
+}
+function drawTables() {
+  const r = rep(), d = md(r.date);
+  table($('#t-main'), [{k: 'channel', l: '頻道'}, {k: 'views', l: d + ' 觀看', f: F.int}, {k: 'deep_views', l: d + ' 深度觀看', f: F.int}, {k: 'rate_day', l: d + ' 深度率', f: F.pct, color: 1}, {k: 'rate7', l: '近 7 天深度率', f: F.pct, color: 1}, {k: 'rate_prev', l: '前 7 天深度率', f: F.pct, color: 1}, {k: 'rate_chg', l: '變化（百分點）', f: F.pp, color: 1}, {k: 'main7', l: '正片 近 7 天', f: F.pct, color: 1}, {k: 'main_chg', l: '正片 變化', f: F.pp, color: 1}, {k: 'shorts7', l: 'Shorts 近 7 天', f: F.pct, color: 1}, {k: 'shorts_chg', l: 'Shorts 變化', f: F.pp, color: 1}], r.main);
+  table($('#t-new'), [{k: 'channel', l: '頻道'}, {k: 'new7', l: '近 7 天新觀眾觀看', f: F.int}, {k: 'new_prev', l: '前 7 天新觀眾觀看', f: F.int}, {k: 'new_chg', l: '變化', f: F.chg, color: 1}, {k: 'share7', l: '近 7 天佔比', f: F.pct}, {k: 'share_prev', l: '前 7 天佔比', f: F.pct}, {k: 'share_chg', l: '佔比變化', f: F.pp, color: 1}, {k: 'note', l: '備註', note: 1}], r.newv);
+  const cov = (r.method || '').match(/近 ?7 ?天新觀眾數可能偏低[^。]*/);
+  const w = $('#new-warn'); w.hidden = !cov; w.textContent = cov ? '注意：' + cov[0] + '。' : '';
+  const m = $('#meth'); m.replaceChildren(); [r.method, r.table_note, ...r.notes].filter(Boolean).forEach((n) => m.append(el('div', 'nb', n)));
+}
+
+function redraw() {
+  if (!S.data || !reps().length) return;
+  header(); score(); drawArrow(); drawMS(); drawHeat(); drawNew(); drawDay(); drawTrend(); drawText(); drawTables();
+}
+function go(d) { S.date = d; redraw(); }
+$('#date-sel').onchange = (e) => go(e.target.value);
+$('#prev').onclick = () => { const a = reps(), i = a.indexOf(rep()); if (i > 0) go(a[i - 1].date); };
+$('#next').onclick = () => { const a = reps(), i = a.indexOf(rep()); if (i < a.length - 1) go(a[i + 1].date); };
+document.addEventListener('keydown', (e) => { if (e.target.tagName === 'SELECT') return; if (e.key === 'ArrowLeft') $('#prev').click(); if (e.key === 'ArrowRight') $('#next').click(); });
+let rt, lastW = 0;
+const ro = new ResizeObserver(() => { const w = document.body.clientWidth; if (w === lastW) return; lastW = w; clearTimeout(rt); rt = setTimeout(redraw, 150); });
+ro.observe(document.body);
+fetch('data.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
+  S.data = d; S.date = d.reports.length ? d.reports[d.reports.length - 1].date : null;
+  if (d._updated) $('#updated').textContent = '最後更新：' + d._updated + '（美東）';
+  redraw();
+}).catch(() => { $('#summary').textContent = '數據讀取失敗，請稍後重新整理。'; });
+}
+</script>
+</body>
+</html>
