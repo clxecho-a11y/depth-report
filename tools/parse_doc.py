@@ -6,6 +6,8 @@
 - 文字轉成繁體（OpenCC s2twp）。
 - 保留要點、其他頻道每一段文字的顏色，以及表格儲存格的底色。
 - 舊的 data.json 裡的 insights（問題・結論・建議）會保留下來。
+- 「附表：全部频道｜流量来源」（2026-12-31 起）→ report['traffic']：
+  {window, cols, rows:[{channel, total, total_chg, c:[[觀看, 占比, 變化, 占比是否自訂指標], …]}], note}
 """
 import html
 import json
@@ -18,6 +20,7 @@ from bs4 import BeautifulSoup
 from opencc import OpenCC
 
 CC = OpenCC('s2twp')
+CS = OpenCC('t2s')
 TXT = {'#38761d': 'g', '#cc0000': 'r', '#b45f06': 'o', '#e69138': 'o', '#ff9900': 'o', '#6aa84f': 'g', '#ff0000': 'r'}
 BG = {'#d9ead3': 'g', '#b6d7a8': 'g', '#f4cccc': 'r', '#ea9999': 'r', '#fce5cd': 'o', '#f9cb9c': 'o'}
 KNOWN = ['新闻看点', '方伟时间', '天亮论政', '靖远开讲', '早安中国', '老北京茶馆', '真观点', '方菲时间', '薇羽看世间', '珍Talk', '大宇拍案惊奇', '鹏观天下']
@@ -131,6 +134,29 @@ def parse_table(rows, keys):
     return out
 
 
+def traffic_table(rows):
+    """附表：每格「觀看 / 占比 / 變化」，合計格「觀看 / 變化」。"""
+    if not rows:
+        return None
+    cols = [re.sub(r'[（(].*?[）)]', '', c['t']).strip() for c in rows[0][2:]]
+    out = []
+    for cells in rows[1:]:
+        if len(cells) < 2 + len(cols):
+            continue
+        ch = cells[0]['t'].replace('**', '').strip()
+        if not ch:
+            continue
+        tot = [x.strip() for x in cells[1]['t'].split('/')]
+        r = {'channel': ch, 'total': num(tot[0]), 'total_chg': num(tot[1]) if len(tot) > 1 else None, 'c': []}
+        for c in cells[2:2 + len(cols)]:
+            parts = [x.strip() for x in c['t'].split('/')]
+            dag = any('†' in x for x in parts)
+            parts = [x.replace('†', '') for x in parts] + [None] * 3
+            r['c'].append([num(parts[0]), num(parts[1]), num(parts[2]), dag])
+        out.append(r)
+    return {'cols': cols, 'rows': out} if out else None
+
+
 def parse(path):
     soup = BeautifulSoup(open(path, encoding='utf-8').read(), 'lxml')
     body = soup.body
@@ -151,15 +177,21 @@ def parse(path):
             if not rows:
                 continue
             head = ''.join(c['t'] for c in rows[0])
+            if sec == 'traffic':
+                tt = traffic_table(rows)
+                if tt:
+                    cur['traffic'] = dict(cur.get('traffic') or {}, **tt)
+                continue
             if '新觀眾' in head and ('佔比' in head or '占比' in head) and sec == 'new':
                 cur['newv'] = parse_table(rows, NEW_KEYS)
-            elif sec == 'main' or ('深度率' in head and 'Shorts' in head):
+            elif sec not in ('appendix', 'traffic') and (sec == 'main' or ('深度率' in head and 'Shorts' in head)):
                 cur['main'] = parse_table(rows, MAIN_KEYS)
             continue
         raw = el.get_text()
-        t = clean(raw)
-        if not t:
+        t0 = clean(raw)
+        if not t0:
             continue
+        t = CS.convert(t0)  # 文件後來改用繁體，比對一律用簡體
         m = HEAD.search(t)
         if m:
             cur = {'date': m.group(1), 'weekday': tw(m.group(2) or ''), 'highlights': [], 'main': [], 'newv': [],
@@ -182,6 +214,19 @@ def parse(path):
             if w and not cur['window']:
                 cur['window'] = {'recent': w.group(1), 'prev': w.group(2)}
             continue
+        if t.startswith('附表'):
+            sec = 'appendix'
+            if '流量来源' in t:
+                sec = 'traffic'
+                w = WIN.search(t)
+                cur['traffic'] = {'window': {'recent': w.group(1), 'prev': w.group(2)} if w else None}
+            continue
+        if sec == 'traffic':
+            if t.startswith('注：') or t.startswith('注:'):
+                cur['traffic']['note'] = tw(t0)
+            elif t.startswith('每格'):
+                cur['traffic']['cell_note'] = tw(t0)
+            continue
         if '｜' in t and '对前' in t:
             sec = 'main'
             w = WIN.search(t)
@@ -192,16 +237,16 @@ def parse(path):
             sec = 'oth'
             continue
         if t.startswith('口径'):
-            cur['method'] = tw(t)
+            cur['method'] = tw(t0)
             sec = None
             continue
         if t.startswith('注：') or t.startswith('注:'):
-            cur.setdefault('table_note', tw(t))
+            cur.setdefault('table_note', tw(t0))
             continue
         if t.startswith('数据说明') or t.startswith('我自己查过'):
             sec = 'note'
             if t != '我自己查过':
-                cur['notes'].append(tw(t))
+                cur['notes'].append(tw(t0))
             continue
         if '■' in t and sec == 'hl':
             cur['highlights'].append(marker_item(el))
@@ -212,7 +257,7 @@ def parse(path):
                 cur['others'].append(it)
                 continue
         if sec == 'note':
-            cur['notes'].append(tw(t))
+            cur['notes'].append(tw(t0))
             continue
         if sec == 'hl' and re.match(r'^\d', t):
             cur['highlights'].append(marker_item(el))
@@ -224,6 +269,9 @@ def parse(path):
             hits = sorted((head.find(k), k) for k in known if 0 <= head.find(k) < 14)
             if hits:
                 it['channel'] = '、'.join(k for _, k in hits)
+    for r in reports:
+        if r.get('traffic') is not None and not r['traffic'].get('rows'):
+            del r['traffic']
     # 去掉重複日期（保留文件裡最先出現、也就是最新的那份）
     seen, out = set(), []
     for r in reports:
@@ -252,7 +300,8 @@ def main():
     last = reports[-1] if reports else {}
     print(f"共 {len(reports)} 份日報：{reports[0]['date'] if reports else '-'} ～ {last.get('date', '-')}")
     for r in reports[-3:]:
-        print(r['date'], '要點', len(r['highlights']), '主表', len(r['main']), '新觀眾', len(r['newv']), '其他', len(r['others']))
+        print(r['date'], '要點', len(r['highlights']), '主表', len(r['main']), '新觀眾', len(r['newv']), '其他', len(r['others']),
+              '流量來源', len((r.get('traffic') or {}).get('rows', [])))
 
 
 if __name__ == '__main__':
