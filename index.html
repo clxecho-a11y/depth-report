@@ -178,6 +178,34 @@ td.note{text-align:left;white-space:normal;min-width:260px;font-family:var(--san
   <div class="h2"><h2>其他頻道</h2><span>不在上面圖表裡的頻道</span></div>
   <div class="oth" id="oth"></div>
 
+  <div class="h2" id="traffic"><h2>流量來源（12/1–12/30 回補）</h2><span>觀眾從哪裡找到影片；日期依 YouTube Studio 太平洋時間（PT）切日；＊＝初步數字；不隨上方日期切換</span></div>
+  <div class="chips" id="tf-ch"></div>
+  <div class="grid">
+    <div class="box wide">
+      <h3>每天的觀看從哪裡來：<span id="tf-name1"></span></h3>
+      <div class="q">每根柱子＝一天的總觀看，顏色＝流量來源；滑過或點一下看數字</div>
+      <div class="seg" id="tf-mode"></div>
+      <div class="tf-leg" id="tf-leg"></div>
+      <div class="chart" id="c-tf-day"></div>
+    </div>
+    <div class="box">
+      <h3>各頻道第一週 → 第四週＊變化</h3>
+      <div class="q">第一週 12/1–12/7 對比第四週 12/22–12/28 的觀看數；點頻道名可切換頻道</div>
+      <div class="seg" id="tf-src"></div>
+      <div class="chart" id="c-tf-chg"></div>
+    </div>
+    <div class="box">
+      <h3>逐週占比：<span id="tf-name2"></span></h3>
+      <div class="q">瀏覽功能（首頁推送）、推薦影片、Shorts feed 佔總觀看的比例（自訂指標）</div>
+      <div class="chart" id="c-tf-wk"></div>
+    </div>
+  </div>
+  <details class="more"><summary>全部 18 種流量來源逐週明細：<span id="tf-name3"></span></summary>
+    <div class="seg" id="tf-tmode" style="margin-top:6px"></div>
+    <div class="scroll"><table id="t-tf"></table></div>
+  </details>
+  <details class="more"><summary>流量來源口徑說明</summary><div id="tf-meth"></div></details>
+
   <div class="h2"><h2>完整表格與口徑</h2></div>
   <details class="more"><summary>深度率明細表</summary><div class="scroll"><table id="t-main"></table></div></details>
   <details class="more"><summary>新觀眾明細表</summary><div class="scroll"><table id="t-new"></table></div><div class="nb" id="new-warn" hidden></div></details>
@@ -495,6 +523,157 @@ fetch('data.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
   if (d._updated) $('#updated').textContent = '最後更新：' + d._updated + '（美東）';
   redraw();
 }).catch(() => { $('#summary').textContent = '數據讀取失敗，請稍後重新整理。'; });
+}
+</script>
+<style>
+.tf-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:0 0 8px}
+.tf-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#t-tf td.star,#t-tf th.star{background:#fbfaf3}
+</style>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const int = d3.format(',');
+const md = (d) => +d.slice(5, 7) + '/' + +d.slice(8, 10);
+const pct = (v) => v == null || !isFinite(v) ? '—' : v.toFixed(1) + '%';
+const chg = (v) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(1) + '%';
+const short = (v) => Math.abs(v) >= 10000 ? (v / 10000).toFixed(1).replace(/\.0$/, '') + '萬' : int(Math.round(v));
+const ALL = '12 台合計', WK = ['日', '一', '二', '三', '四', '五', '六'];
+const GRP = [['瀏覽功能', '#0b4f8a'], ['推薦影片', '#7b3fa0'], ['Shorts feed', '#0e8a8a'], ['YouTube 搜尋', '#c98a2b'], ['其他', '#c9d1dc']];
+const T = {d: null, ch: ALL, mode: 'v', src: 0, tmode: 'v'};
+const W0 = (box) => Math.max(280, box.clientWidth || 500);
+const tipOn = (box) => d3.select(box).append('div').attr('class', 'tip');
+function showTip(tip, box, ev, lines) {
+  const [px, py] = d3.pointer(ev, box);
+  tip.html('').style('opacity', 1);
+  lines.forEach((l, i) => tip.append('div').style('font-weight', i ? 400 : 600).text(l));
+  const tw = tip.node().offsetWidth, W = box.clientWidth;
+  tip.style('left', Math.max(0, Math.min(px + 14, W - tw)) + 'px').style('top', (py + 14) + 'px');
+}
+// 每天 [總觀看, 18 種來源]；12 台合計＝逐日相加
+function series(ch) {
+  const d = T.d;
+  if (ch !== ALL) return d.v[ch];
+  return d.days.map((_, i) => d.v[d.channels[0]][i].map((_, j) => d.channels.reduce((s, c) => s + d.v[c][i][j], 0)));
+}
+const star = (p) => T.d.prelim.some((x) => x >= p.from && x <= p.to);
+const plab = (p) => p.l + (star(p) ? '＊' : '');
+function agg(ch, p) {
+  const s = series(ch), out = new Array(s[0].length).fill(0);
+  T.d.days.forEach((d, i) => { if (d >= p.from && d <= p.to) s[i].forEach((v, j) => out[j] += v); });
+  return out; // [total, ...sources]
+}
+const grp = (row) => { const o = [row[1], row[2], row[3], row[4]]; o.push(row[0] - o.reduce((a, b) => a + b, 0)); return o; };
+function chips() {
+  const b = $('#tf-ch'); b.replaceChildren();
+  [ALL, ...T.d.channels].forEach((c) => { const x = el('button', 'chip', c); x.setAttribute('aria-pressed', c === T.ch ? 'true' : 'false'); x.onclick = () => { T.ch = c; draw(); }; b.append(x); });
+  ['#tf-name1', '#tf-name2', '#tf-name3'].forEach((s) => $(s).textContent = T.ch);
+}
+function segBtns(box, opts, cur, set) {
+  const s = $(box); s.replaceChildren();
+  opts.forEach(([k, l]) => { const b = el('button', '', l); b.setAttribute('aria-pressed', k === cur ? 'true' : 'false'); b.onclick = () => { set(k); draw(); }; s.append(b); });
+}
+function drawDay() {
+  segBtns('#tf-mode', [['v', '觀看數'], ['p', '占比']], T.mode, (k) => T.mode = k);
+  const lg = $('#tf-leg'); lg.replaceChildren();
+  GRP.forEach(([n, c]) => { const s = el('span'); const i = el('i'); i.style.background = c; s.append(i, n === '其他' ? '其他 14 種來源' : n); lg.append(s); });
+  const days = T.d.days, s = series(T.ch), P = T.mode === 'p';
+  const data = days.map((d, i) => { const g = grp(s[i]), tot = s[i][0]; return {d, tot, g, vals: P ? g.map((v) => tot ? v / tot * 100 : 0) : g}; });
+  const box = $('#c-tf-day'); box.replaceChildren();
+  const W = W0(box), H = 300, mg = {t: 10, r: 10, b: 26, l: 50};
+  const x = d3.scaleBand().domain(days).range([mg.l, W - mg.r]).padding(.18);
+  const y = d3.scaleLinear().domain([0, P ? 100 : d3.max(data, (r) => r.tot)]).nice().range([H - mg.b, mg.t]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', T.ch + '每天流量來源');
+  y.ticks(5).forEach((t) => { svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(t)).attr('y2', y(t)).style('stroke', '#eef1f5'); svg.append('text').attr('x', mg.l - 6).attr('y', y(t)).attr('dy', '.35em').attr('text-anchor', 'end').text(P ? t + '%' : short(t)); });
+  const step = Math.ceil(days.length / Math.max(2, Math.floor((W - mg.l - mg.r) / 44)));
+  days.forEach((d, i) => { if (i === days.length - 1 || (i % step === 0 && days.length - 1 - i >= Math.max(step, 2))) svg.append('text').attr('x', x(d) + x.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle').text(md(d) + (T.d.prelim.includes(d) ? '＊' : '')); });
+  const p0 = T.d.prelim[0];
+  svg.append('rect').attr('x', x(p0) - 2).attr('y', mg.t).attr('width', W - mg.r - x(p0) + 2).attr('height', H - mg.t - mg.b).style('fill', '#fbfaf3');
+  data.forEach((r) => { let acc = 0; r.vals.forEach((v, j) => { svg.append('rect').attr('x', x(r.d)).attr('width', x.bandwidth()).attr('y', y(acc + v)).attr('height', Math.max(0, y(acc) - y(acc + v))).style('fill', GRP[j][1]); acc += v; }); });
+  const tip = tipOn(box);
+  svg.append('rect').attr('x', mg.l).attr('y', mg.t).attr('width', W - mg.l - mg.r).attr('height', H - mg.t - mg.b).style('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const px = d3.pointer(ev)[0], r = data.reduce((a, b) => Math.abs(x(b.d) + x.bandwidth() / 2 - px) < Math.abs(x(a.d) + x.bandwidth() / 2 - px) ? b : a);
+      const wd = WK[new Date(r.d + 'T12:00:00Z').getUTCDay()];
+      showTip(tip, box, ev, [md(r.d) + '（週' + wd + '，PT）' + (T.d.prelim.includes(r.d) ? '　初步數字' : ''), '總觀看　' + int(r.tot), ...GRP.map(([n], j) => n + '　' + int(r.g[j]) + '（' + pct(r.tot ? r.g[j] / r.tot * 100 : null) + '）')]);
+    })
+    .on('pointerleave', () => tip.style('opacity', 0));
+}
+function drawChg() {
+  segBtns('#tf-src', [[0, '瀏覽功能'], [1, '推薦影片']], T.src, (k) => T.src = k);
+  const [p1, p4] = [T.d.periods[0], T.d.periods[3]], j = T.src + 1;
+  const rows = [...T.d.channels, ALL].map((c) => { const a = agg(c, p1)[j], b = agg(c, p4)[j]; return {c, a, b, v: a ? (b - a) / a * 100 : null}; });
+  const box = $('#c-tf-chg'); box.replaceChildren();
+  const W = W0(box), rh = 26, mg = {t: 6, r: 52, b: 6, l: 142}, H = mg.t + mg.b + rh * rows.length;
+  const lo = Math.min(-10, d3.min(rows, (r) => r.v || 0)), hi = Math.max(10, d3.max(rows, (r) => r.v || 0));
+  const x = d3.scaleLinear().domain([lo, hi]).range([mg.l, W - mg.r]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '各頻道第一週到第四週變化');
+  svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', mg.t).attr('y2', H - mg.b).style('stroke', '#9aa5b4');
+  const tip = tipOn(box);
+  rows.forEach((r, i) => {
+    const yy = mg.t + i * rh, on = r.c === T.ch, col = r.v >= 0 ? '#1a8f4a' : '#c1121f';
+    if (r.c === ALL) svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', yy).attr('y2', yy).style('stroke', '#e3e7ee');
+    if (on) svg.append('rect').attr('x', 0).attr('y', yy + 1).attr('width', W).attr('height', rh - 2).attr('rx', 6).style('fill', '#eef4fa');
+    svg.append('text').attr('class', 'nm').attr('x', 4).attr('y', yy + rh / 2).attr('dy', '.35em').style('font-weight', on || r.c === ALL ? 600 : 400).text(r.c);
+    svg.append('rect').attr('x', Math.min(x(0), x(r.v))).attr('y', yy + 6).attr('width', Math.abs(x(r.v) - x(0))).attr('height', rh - 12).attr('rx', 3).style('fill', col).style('opacity', on || T.ch === ALL ? 1 : .55);
+    svg.append('text').attr('class', 'v').attr('x', r.v >= 0 ? x(r.v) + 4 : x(r.v) - 4).attr('y', yy + rh / 2).attr('dy', '.35em').attr('text-anchor', r.v >= 0 ? 'start' : 'end').text(chg(r.v));
+    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', rh).style('fill', 'transparent').style('cursor', 'pointer')
+      .on('pointermove', (ev) => showTip(tip, box, ev, [r.c + '｜' + T.d.sources[T.src], '第一週　' + int(r.a), '第四週＊　' + int(r.b), '變化　' + chg(r.v)]))
+      .on('pointerleave', () => tip.style('opacity', 0))
+      .on('click', () => { T.ch = r.c; draw(); });
+  });
+}
+function drawWk() {
+  const ps = T.d.periods.slice(0, 5), keys = [[1, '瀏覽功能'], [2, '推薦影片'], [3, 'Shorts feed']];
+  const rows = ps.map((p) => { const a = agg(T.ch, p); return {p, tot: a[0], v: keys.map(([j]) => a[0] ? a[j] / a[0] * 100 : 0), n: keys.map(([j]) => a[j])}; });
+  const box = $('#c-tf-wk'); box.replaceChildren();
+  const W = W0(box), H = 250, mg = {t: 16, r: 8, b: 40, l: 40};
+  const x0 = d3.scaleBand().domain(ps.map((p) => p.l)).range([mg.l, W - mg.r]).padding(.2);
+  const x1 = d3.scaleBand().domain(keys.map((k) => k[1])).range([0, x0.bandwidth()]).padding(.08);
+  const y = d3.scaleLinear().domain([0, Math.max(10, d3.max(rows, (r) => d3.max(r.v)))]).nice().range([H - mg.b, mg.t]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', T.ch + '逐週流量來源占比');
+  y.ticks(4).forEach((t) => { svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(t)).attr('y2', y(t)).style('stroke', '#eef1f5'); svg.append('text').attr('x', mg.l - 6).attr('y', y(t)).attr('dy', '.35em').attr('text-anchor', 'end').text(t + '%'); });
+  const tip = tipOn(box);
+  rows.forEach((r) => {
+    const lx = x0(r.p.l) + x0.bandwidth() / 2, two = r.p.from === '2026-12-29';
+    svg.append('text').attr('x', lx).attr('y', H - 22).attr('text-anchor', 'middle').text(two ? '2 天＊' : plab(r.p));
+    svg.append('text').attr('x', lx).attr('y', H - 7).attr('text-anchor', 'middle').style('font-size', '11px').text(md(r.p.from) + '–' + +r.p.to.slice(8));
+    keys.forEach(([, n], k) => {
+      svg.append('rect').attr('x', x0(r.p.l) + x1(n)).attr('width', x1.bandwidth()).attr('y', y(r.v[k])).attr('height', y(0) - y(r.v[k])).attr('rx', 2).style('fill', GRP[k][1]);
+      if (x1.bandwidth() >= 24) svg.append('text').attr('class', 'v').attr('x', x0(r.p.l) + x1(n) + x1.bandwidth() / 2).attr('y', y(r.v[k]) - 4).attr('text-anchor', 'middle').style('font-size', '11px').text(r.v[k].toFixed(1));
+    });
+    svg.append('rect').attr('x', x0(r.p.l)).attr('y', mg.t).attr('width', x0.bandwidth()).attr('height', H - mg.t - mg.b).style('fill', 'transparent')
+      .on('pointermove', (ev) => showTip(tip, box, ev, [plab(r.p) + '（' + md(r.p.from) + '–' + md(r.p.to) + '）', '總觀看　' + int(r.tot), ...keys.map(([, n], k) => n + '　' + int(r.n[k]) + '（' + pct(r.v[k]) + '）')]))
+      .on('pointerleave', () => tip.style('opacity', 0));
+  });
+}
+function drawTable() {
+  segBtns('#tf-tmode', [['v', '觀看數'], ['p', '占比']], T.tmode, (k) => T.tmode = k);
+  const ps = T.d.periods, A = ps.map((p) => agg(T.ch, p)), P = T.tmode === 'p';
+  const t = $('#t-tf'); t.replaceChildren();
+  const hr = el('tr'); hr.append(el('th', '', '流量來源'));
+  ps.forEach((p) => hr.append(el('th', star(p) ? 'star' : '', plab(p) + (p.from === '2026-12-29' ? '' : '（' + md(p.from) + '–' + md(p.to) + '）'))));
+  if (!P) hr.append(el('th', '', '第一週 → 第四週＊變化'));
+  const th = el('thead'); th.append(hr); const tb = el('tbody');
+  const line = (lab, j, bold) => {
+    const tr = el('tr'); const f = el('td', '', lab); if (bold) f.style.fontWeight = 700; tr.append(f);
+    A.forEach((a, k) => tr.append(el('td', star(ps[k]) ? 'star' : '', P ? (j ? pct(a[0] ? a[j] / a[0] * 100 : null) : '100.0%') : int(a[j]))));
+    if (!P) { const v = A[0][j] ? (A[3][j] - A[0][j]) / A[0][j] * 100 : null; const td = el('td', v >= 1 ? 'c-g' : v <= -1 ? 'c-r' : '', chg(v)); tr.append(td); }
+    tb.append(tr);
+  };
+  T.d.sources.forEach((s, i) => line(s, i + 1));
+  line('總觀看（Total）', 0, true);
+  t.append(th, tb);
+}
+function draw() { if (!T.d) return; chips(); drawDay(); drawChg(); drawWk(); drawTable(); }
+let lw = 0, tt;
+new ResizeObserver(() => { const w = document.body.clientWidth; if (w === lw) return; lw = w; clearTimeout(tt); tt = setTimeout(draw, 160); }).observe(document.body);
+fetch('traffic.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
+  T.d = d;
+  const m = $('#tf-meth'); m.replaceChildren(); d.notes.forEach((n) => m.append(el('div', 'nb', n)));
+  draw();
+}).catch(() => { const s = document.getElementById('traffic'); if (s) s.insertAdjacentHTML('afterend', '<div class="empty">流量來源數據讀取失敗，請稍後重新整理。</div>'); });
 }
 </script>
 </body>
