@@ -183,6 +183,7 @@ td.note{text-align:left;white-space:normal;min-width:260px;font-family:var(--san
     <div class="box wide">
       <h3>各頻道的觀看從哪裡來（佔總觀看的比例）</h3>
       <div class="q">每一條＝一個頻道近 7 天的總觀看，顏色＝流量來源；右邊是近 7 天總觀看和比前 7 天的變化；滑過色塊看數字</div>
+      <div class="tf7-note" id="tf7-note" hidden></div>
       <div class="tf-leg" id="tf7-leg"></div>
       <div id="tf7-bars"></div>
     </div>
@@ -520,16 +521,46 @@ function drawTables() {
 
 const TF7C = {'瀏覽功能': '#0b4f8a', '推薦影片': '#7b3fa0', 'Shorts 動態': '#0e8a8a', 'YouTube 搜尋': '#c98a2b', '其他': '#c9d1dc'};
 const tf7c = (c, i) => TF7C[c] || PAL[i % PAL.length];
+// 12/1–12/30：日報沒有附表，改用每日回補資料（traffic.json）加總成「近 7 天對前 7 天」，算法和日報附表相同
+function backTraffic(r) {
+  const b = S.back; if (!b || !b.days) return null;
+  const i = b.days.indexOf(r.date); if (i < 0) return null;
+  const cols = ['瀏覽功能', '推薦影片', 'YouTube 搜尋', 'Shorts 動態', '其他'];
+  const idx = ['瀏覽功能', '推薦影片', 'YouTube 搜尋', 'Shorts feed'].map((c) => 1 + b.sources.indexOf(c));
+  if (idx.some((j) => j < 1)) return null;
+  const a0 = Math.max(0, i - 6), n = i - a0 + 1, hasPrev = n === 7 && i >= 13;
+  const sum = (ch, from, to) => { const o = [0, 0, 0, 0, 0, 0]; for (let k = from; k <= to; k++) { const x = b.v[ch][k]; let named = 0; o[0] += x[0]; idx.forEach((j, q) => { o[q + 1] += x[j]; named += x[j]; }); o[5] += x[0] - named; } return o; };
+  const pc = (a, p) => p > 0 ? (a - p) / p * 100 : null;
+  const first = (r.main || []).map((x) => x.channel).filter((c) => b.v[c]);
+  const chs = first.concat(b.channels.filter((c) => !first.includes(c)));
+  const rows = chs.map((ch) => { const a = sum(ch, a0, i), p = hasPrev ? sum(ch, i - 13, i - 7) : null;
+    return {channel: ch, total: a[0], total_chg: p ? pc(a[0], p[0]) : null, c: cols.map((_, q) => [a[q + 1], a[0] ? a[q + 1] / a[0] * 100 : null, p ? pc(a[q + 1], p[q + 1]) : null, false])}; });
+  const rng = (x, y) => md(b.days[x]) + '–' + md(b.days[y]);
+  const pre = (b.prelim || []).some((d) => { const k = b.days.indexOf(d); return k >= (hasPrev ? i - 13 : a0) && k <= i; });
+  const warn = [];
+  if (n < 7) warn.push('回補資料從 ' + md(b.days[0]) + ' 開始，這一天只能加總 ' + n + ' 天（' + (n > 1 ? rng(a0, i) : md(b.days[i])) + '），不是完整 7 天，不能和其他天的觀看數直接比較；也沒有「比前 7 天」的變化。');
+  else if (!hasPrev) warn.push('回補資料從 ' + md(b.days[0]) + ' 開始，這一天還沒有完整的前 7 天可以比較，所以「比前 7 天」的變化是空的。');
+  if (pre) warn.push('＊ 這個期間包含 ' + b.prelim.map(md).join('、') + ' 的初步數字，YouTube Studio 之後可能回改。');
+  return {back: true, n, cols, rows, warn, window: {recent: n > 1 ? rng(a0, i) : md(b.days[i]), prev: hasPrev ? rng(i - 13, i - 7) : null},
+    notes: ['12/1–12/30 的日報沒有流量來源附表，這裡用 YouTube Studio 每日回補資料（見下方「流量來源（12/1–12/30 回補）」）加總而成；12/31 起改用 Grok 日報的附表。',
+      '明細表每格：觀看｜占比｜比前 7 天變化。占比＝該來源觀看÷同期總觀看；變化＝(近 7 天−前 7 天)÷前 7 天；兩者都是自訂指標。「其他」＝瀏覽功能、推薦影片、YouTube 搜尋、Shorts 動態以外的全部類別相加（自訂指標）。',
+      '日期依 YouTube Studio 太平洋時間（PT）切日。用同樣算法重算 12/31 日報附表的變化，72 格全部吻合。']};
+}
+const chg7 = (v) => { if (v == null || !isFinite(v)) return '—'; const x = Math.round(v); return (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x) + '%'; };
 function drawTraffic7() {
-  const r = rep(), t = r.traffic, bars = $('#tf7-bars'), leg = $('#tf7-leg'), tb = $('#t-tf7'), m = $('#tf7-meth');
-  bars.replaceChildren(); leg.replaceChildren(); tb.replaceChildren(); m.replaceChildren();
+  const r = rep(), t = (r.traffic && r.traffic.rows && r.traffic.rows.length) ? r.traffic : backTraffic(r);
+  const bars = $('#tf7-bars'), leg = $('#tf7-leg'), tb = $('#t-tf7'), m = $('#tf7-meth'), nt = $('#tf7-note');
+  bars.replaceChildren(); leg.replaceChildren(); tb.replaceChildren(); m.replaceChildren(); nt.replaceChildren(); nt.hidden = true;
   if (!t || !t.rows || !t.rows.length) {
-    $('#tf7-sub').textContent = '來自 Grok 日報附表；隨上方日期切換';
-    bars.append(el('div', 'empty', md(r.date) + ' 的日報沒有流量來源附表（Grok 從 12/31 的日報開始附上）。'));
+    $('#tf7-sub').textContent = '觀眾從哪裡找到影片；隨上方日期切換';
+    bars.append(el('div', 'empty', md(r.date) + ' 沒有流量來源數據（流量來源從 12/1 開始有）。'));
     return;
   }
   const w = t.window;
-  $('#tf7-sub').textContent = '來自 Grok 日報附表；' + (w ? '近 7 天 ' + w.recent + ' 對前 7 天 ' + w.prev + '；' : '') + '隨上方日期切換';
+  if (t.back) {
+    $('#tf7-sub').textContent = '由每日回補資料加總；' + (t.n < 7 ? '只有 ' + t.n + ' 天（' + w.recent + '）' : '近 7 天 ' + w.recent + (w.prev ? ' 對前 7 天 ' + w.prev : '')) + '；隨上方日期切換';
+    if (t.warn.length) { nt.hidden = false; t.warn.forEach((x) => nt.append(el('div', '', x))); }
+  } else $('#tf7-sub').textContent = '來自 Grok 日報附表；' + (w ? '近 7 天 ' + w.recent + ' 對前 7 天 ' + w.prev + '；' : '') + '隨上方日期切換';
   t.cols.forEach((c, i) => { const s = el('span'); const k = el('i'); k.style.background = tf7c(c, i); s.append(k, c); leg.append(s); });
   t.rows.forEach((row) => {
     const line = el('div', 'tf7-row');
@@ -540,29 +571,30 @@ function drawTraffic7() {
       const seg = el('span'); seg.style.width = share + '%'; seg.style.background = tf7c(t.cols[i], i);
       if (t.cols[i] === '其他') seg.style.color = '#10131a';
       if (share >= 8) seg.textContent = share.toFixed(1) + '%';
-      seg.title = t.cols[i] + '　' + F.int(v) + ' 次（' + F.pct(share) + (dag ? '†' : '') + '）・比前 7 天 ' + F.chg(cg);
+      seg.title = t.cols[i] + '　' + F.int(v) + ' 次（' + F.pct(share) + (dag ? '†' : '') + '）・比前 7 天 ' + chg7(cg);
       bar.append(seg);
     });
-    const tot = el('div', 'tf7-tot'); tot.append(el('b', '', F.short(row.total)), ' ', el('span', 'mut', F.chg(row.total_chg)));
+    const tot = el('div', 'tf7-tot'); tot.append(el('b', '', F.short(row.total)), ' ', el('span', 'mut', chg7(row.total_chg)));
     line.append(el('div', 'tf7-ch', row.channel), bar, tot);
     bars.append(line);
   });
   bars.querySelectorAll('.tf7-bar span').forEach((x) => { if (x.textContent && x.scrollWidth > x.clientWidth) x.textContent = ''; });
-  const tr = el('tr'); ['頻道', '近 7 天總觀看', '比前 7 天', ...t.cols].forEach((c) => tr.append(el('th', '', c)));
+  const tr = el('tr'); ['頻道', t.back && t.n < 7 ? t.n + ' 天總觀看' : '近 7 天總觀看', '比前 7 天', ...t.cols].forEach((c) => tr.append(el('th', '', c)));
   const th = el('thead'); th.append(tr); const body = el('tbody');
   t.rows.forEach((row) => {
-    const x = el('tr'); x.append(el('td', '', row.channel), el('td', '', F.int(row.total)), el('td', '', F.chg(row.total_chg)));
-    row.c.forEach(([v, sh, cg, dag]) => x.append(el('td', '', F.int(v) + '｜' + F.pct(sh) + (dag ? '†' : '') + '｜' + F.chg(cg))));
+    const x = el('tr'); x.append(el('td', '', row.channel), el('td', '', F.int(row.total)), el('td', '', chg7(row.total_chg)));
+    row.c.forEach(([v, sh, cg, dag]) => x.append(el('td', '', F.int(v) + '｜' + F.pct(sh) + (dag ? '†' : '') + '｜' + chg7(cg))));
     body.append(x);
   });
   tb.append(th, body);
-  [t.cell_note ? t.cell_note.replace('每格：', '明細表每格：').replace(/ \/ /g, '｜') : null, t.note].filter(Boolean).forEach((n) => m.append(el('div', 'nb', n)));
+  (t.back ? t.notes : [t.cell_note ? t.cell_note.replace('每格：', '明細表每格：').replace(/ \/ /g, '｜') : null, t.note]).filter(Boolean).forEach((n) => m.append(el('div', 'nb', n)));
 }
 function redraw() {
   if (!S.data || !reps().length) return;
   header(); score(); drawArrow(); drawMS(); drawHeat(); drawNew(); drawDay(); drawTrend(); drawText(); drawTables(); drawTraffic7();
 }
 function go(d) { S.date = d; redraw(); }
+window.__tf7back = (d) => { S.back = d; if (S.data && reps().length) drawTraffic7(); };
 $('#date-sel').onchange = (e) => go(e.target.value);
 $('#prev').onclick = () => { const a = reps(), i = a.indexOf(rep()); if (i > 0) go(a[i - 1].date); };
 $('#next').onclick = () => { const a = reps(), i = a.indexOf(rep()); if (i < a.length - 1) go(a[i + 1].date); };
@@ -582,6 +614,7 @@ fetch('data.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
 .tf-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 #t-tf td.star,#t-tf th.star{background:#fbfaf3}
 #tf7-leg span{white-space:nowrap}
+.tf7-note{background:var(--ob);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;color:#7a4a04;margin:0 0 10px}
 .tf7-row{display:grid;grid-template-columns:7.5em 1fr 7.5em;gap:10px;align-items:center;font-size:13px;margin:7px 0}
 .tf7-ch{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tf7-bar{display:flex;height:24px;border-radius:5px;overflow:hidden;background:#f1f3f6}
@@ -730,6 +763,7 @@ let lw = 0, tt;
 new ResizeObserver(() => { const w = document.body.clientWidth; if (w === lw) return; lw = w; clearTimeout(tt); tt = setTimeout(draw, 160); }).observe(document.body);
 fetch('traffic.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
   T.d = d;
+  try { if (window.__tf7back) window.__tf7back(d); } catch (e) { console.error(e); }
   const m = $('#tf-meth'); m.replaceChildren(); d.notes.forEach((n) => m.append(el('div', 'nb', n)));
   draw();
 }).catch(() => { const s = document.getElementById('traffic'); if (s) s.insertAdjacentHTML('afterend', '<div class="empty">流量來源數據讀取失敗，請稍後重新整理。</div>'); });
