@@ -187,6 +187,12 @@ td.note{text-align:left;white-space:normal;min-width:260px;font-family:var(--san
       <div class="tf-leg" id="tf7-leg"></div>
       <div id="tf7-bars"></div>
     </div>
+    <div class="box wide" id="tf7-chg-box">
+      <h3>各來源的觀看比前 7 天變了多少</h3>
+      <div class="q">每格＝該來源近 7 天觀看數比前 7 天的變化（自訂指標）；藍色往右＝增加，灰色往左＝減少；長條最多畫到 ±100%，超過的看數字；滑過看觀看數</div>
+      <div class="tf7-hint">← 左右滑動看全部來源 →</div>
+      <div class="tf7-gw" id="tf7-chg"></div>
+    </div>
   </div>
   <details class="more"><summary>近 7 天流量來源明細表</summary><div class="scroll"><table id="t-tf7"></table></div></details>
   <details class="more"><summary>近 7 天流量來源口徑說明</summary><div id="tf7-meth"></div></details>
@@ -506,7 +512,7 @@ function backTraffic(r) {
   const first = (r.main || []).map((x) => x.channel).filter((c) => b.v[c]);
   const chs = first.concat(b.channels.filter((c) => !first.includes(c)));
   const rows = chs.map((ch) => { const a = sum(ch, a0, i), p = hasPrev ? sum(ch, i - 13, i - 7) : null;
-    return {channel: ch, total: a[0], total_chg: p ? pc(a[0], p[0]) : null, c: cols.map((_, q) => [a[q + 1], a[0] ? a[q + 1] / a[0] * 100 : null, p ? pc(a[q + 1], p[q + 1]) : null, false])}; });
+    return {channel: ch, total: a[0], total_prev: p ? p[0] : null, total_chg: p ? pc(a[0], p[0]) : null, c: cols.map((_, q) => [a[q + 1], a[0] ? a[q + 1] / a[0] * 100 : null, p ? pc(a[q + 1], p[q + 1]) : null, false, p ? p[q + 1] : null])}; });
   const rng = (x, y) => md(b.days[x]) + '–' + md(b.days[y]);
   const pre = (b.prelim || []).some((d) => { const k = b.days.indexOf(d); return k >= (hasPrev ? i - 13 : a0) && k <= i; });
   const warn = [];
@@ -522,8 +528,9 @@ function backTraffic(r) {
 const chg7 = (v) => { if (v == null || !isFinite(v)) return '—'; const x = Math.round(v); return (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x) + '%'; };
 function drawTraffic7() {
   const r = rep(), t = (r.traffic && r.traffic.rows && r.traffic.rows.length) ? r.traffic : backTraffic(r);
-  const bars = $('#tf7-bars'), leg = $('#tf7-leg'), tb = $('#t-tf7'), m = $('#tf7-meth'), nt = $('#tf7-note');
-  bars.replaceChildren(); leg.replaceChildren(); tb.replaceChildren(); m.replaceChildren(); nt.replaceChildren(); nt.hidden = true;
+  const bars = $('#tf7-bars'), leg = $('#tf7-leg'), tb = $('#t-tf7'), m = $('#tf7-meth'), nt = $('#tf7-note'), cg = $('#tf7-chg');
+  bars.replaceChildren(); leg.replaceChildren(); tb.replaceChildren(); m.replaceChildren(); nt.replaceChildren(); nt.hidden = true; cg.replaceChildren();
+  $('#tf7-chg-box').hidden = !(t && t.rows && t.rows.length);
   if (!t || !t.rows || !t.rows.length) {
     $('#tf7-sub').textContent = '觀眾從哪裡找到影片；隨上方日期切換';
     bars.append(el('div', 'empty', S.backErr && r.date >= '2026-12-01' && r.date <= '2026-12-30' ? '流量來源數據讀取失敗，請稍後重新整理。' : md(r.date) + ' 沒有流量來源數據（流量來源從 12/1 開始有）。'));
@@ -552,6 +559,25 @@ function drawTraffic7() {
     bars.append(line);
   });
   bars.querySelectorAll('.tf7-bar span').forEach((x) => { if (x.textContent && x.scrollWidth > x.clientWidth) x.textContent = ''; });
+  // 各來源比前 7 天的變化：每個頻道一列，合計＋各來源各一格
+  if (!t.rows.some((row) => row.total_chg != null || row.c.some((x) => x[2] != null))) cg.append(el('div', 'empty', '回補資料從 12/1 開始，這一天沒有完整的前 7 天可以比較。'));
+  else {
+    const g = el('div', 'tf7-g'); g.style.gridTemplateColumns = '7.5em repeat(' + (t.cols.length + 1) + ',minmax(0,1fr))';
+    g.append(el('div', 'tf7-gh'), el('div', 'tf7-gh tot', '合計'));
+    t.cols.forEach((c, i) => { const h = el('div', 'tf7-gh'); const k = el('i'); k.style.background = tf7c(c, i); h.append(k, c); g.append(h); });
+    const cell = (name, v, pv, c, tot) => {
+      const x = c == null || !isFinite(c) ? null : Math.round(c), d = el('div', 'tf7-gc' + (tot ? ' tot' : ''));
+      d.title = name + '：近 7 天 ' + F.int(v) + ' 次' + (pv != null ? '，前 7 天 ' + F.int(pv) + ' 次' : '') + '，變化 ' + chg7(c);
+      const k = el('span', 'trk'); if (x) { const b = el('i', x > 0 ? 'up' : 'dn'); b.style.width = Math.min(Math.abs(x), 100) / 2 + '%'; k.append(b); }
+      d.append(el('b', x == null || x === 0 ? 'z' : x > 0 ? 'up' : 'dn', chg7(c)), k);
+      return d;
+    };
+    t.rows.forEach((row) => {
+      g.append(el('div', 'tf7-gn', row.channel), cell(row.channel + '・合計', row.total, row.total_prev, row.total_chg, true));
+      row.c.forEach((x, i) => g.append(cell(row.channel + '・' + t.cols[i], x[0], x[4], x[2])));
+    });
+    cg.append(g);
+  }
   const tr = el('tr'); ['頻道', t.back && t.n < 7 ? t.n + ' 天總觀看' : '近 7 天總觀看', '比前 7 天', ...t.cols].forEach((c) => tr.append(el('th', '', c)));
   const th = el('thead'); th.append(tr); const body = el('tbody');
   t.rows.forEach((row) => {
@@ -588,6 +614,23 @@ fetch('traffic.json?v=' + Date.now()).then((r) => r.json()).then((d) => { S.back
 .tf-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:0 0 8px}
 .tf-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 #tf7-leg span{white-space:nowrap}
+.tf7-gw{overflow-x:auto}
+.tf7-hint{display:none;font-size:12px;color:var(--dim);margin:0 0 6px}
+@media(max-width:760px){.tf7-hint{display:block}}
+.tf7-g{display:grid;min-width:640px;align-items:stretch;font-size:13px}
+.tf7-g>div{padding:6px 8px;border-top:1px solid var(--line)}
+.tf7-gh{font-size:12px;color:var(--mut);text-align:center;white-space:nowrap;border-top:0!important}
+.tf7-gh i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.tf7-gn{display:flex;align-items:center;font-weight:600;white-space:nowrap;overflow:hidden;padding-left:0!important;position:sticky;left:0;background:var(--card);z-index:1}
+.tf7-gc{display:flex;flex-direction:column;gap:3px;cursor:default}
+.tf7-g .tot{background:#f6f8fb}
+.tf7-gc b{font:600 12.5px var(--num);text-align:center}
+.tf7-gc b.up{color:var(--blue)}.tf7-gc b.dn{color:#3f4754}.tf7-gc b.z{color:var(--dim)}
+.tf7-gc .trk{position:relative;display:block;height:8px;background:#e9edf2;border-radius:4px}
+.tf7-gc .trk::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#8a93a1}
+.tf7-gc .trk i{position:absolute;top:0;bottom:0}
+.tf7-gc .trk i.up{left:50%;background:var(--blue);border-radius:0 4px 4px 0}
+.tf7-gc .trk i.dn{right:50%;background:#7b8494;border-radius:4px 0 0 4px}
 .tf7-note{background:var(--ob);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;color:#7a4a04;margin:0 0 10px}
 .tf7-row{display:grid;grid-template-columns:7.5em 1fr 7.5em;gap:10px;align-items:center;font-size:13px;margin:7px 0}
 .tf7-ch{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
