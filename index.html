@@ -189,7 +189,7 @@ td.note{text-align:left;white-space:normal;min-width:260px;font-family:var(--san
     </div>
     <div class="box wide" id="tf7-chg-box">
       <h3>各來源的觀看比前 7 天變了多少</h3>
-      <div class="q">每格＝該來源近 7 天觀看數比前 7 天的變化（自訂指標）；藍色往右＝增加，灰色往左＝減少；長條最多畫到 ±100%，超過的看數字；滑過看觀看數</div>
+      <div class="q">每格＝該來源近 7 天觀看數比前 7 天的變化（自訂指標）；綠色往右＝增加，紅色往左＝減少；長條最多畫到 ±100%，超過的看數字；滑過看觀看數</div>
       <div class="tf7-hint">← 左右滑動看全部來源 →</div>
       <div class="tf7-gw" id="tf7-chg"></div>
     </div>
@@ -625,12 +625,12 @@ fetch('traffic.json?v=' + Date.now()).then((r) => r.json()).then((d) => { S.back
 .tf7-gc{display:flex;flex-direction:column;gap:3px;cursor:default}
 .tf7-g .tot{background:#f6f8fb}
 .tf7-gc b{font:600 12.5px var(--num);text-align:center}
-.tf7-gc b.up{color:var(--blue)}.tf7-gc b.dn{color:#3f4754}.tf7-gc b.z{color:var(--dim)}
+.tf7-gc b.up{color:var(--g)}.tf7-gc b.dn{color:var(--r)}.tf7-gc b.z{color:var(--dim)}
 .tf7-gc .trk{position:relative;display:block;height:8px;background:#e9edf2;border-radius:4px}
 .tf7-gc .trk::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#8a93a1}
 .tf7-gc .trk i{position:absolute;top:0;bottom:0}
-.tf7-gc .trk i.up{left:50%;background:var(--blue);border-radius:0 4px 4px 0}
-.tf7-gc .trk i.dn{right:50%;background:#7b8494;border-radius:4px 0 0 4px}
+.tf7-gc .trk i.up{left:50%;background:var(--g);border-radius:0 4px 4px 0}
+.tf7-gc .trk i.dn{right:50%;background:var(--r);border-radius:4px 0 0 4px}
 .tf7-note{background:var(--ob);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;color:#7a4a04;margin:0 0 10px}
 .tf7-row{display:grid;grid-template-columns:7.5em 1fr 7.5em;gap:10px;align-items:center;font-size:13px;margin:7px 0}
 .tf7-ch{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
